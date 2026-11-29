@@ -16,7 +16,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Firma fija de CAPECONS: el APK nuevo se instala encima del anterior sin borrar datos.
+    signingConfigs {
+        capecons {
+            storeFile file('capecons.keystore')
+            storePassword 'capecons2026'
+            keyAlias 'capecons'
+            keyPassword 'capecons2026'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.capecons
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
