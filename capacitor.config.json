@@ -1,0 +1,6 @@
+{
+  "appId": "ec.capecons.hormicalc",
+  "appName": "HormiCalc",
+  "webDir": "www",
+  "android": { "backgroundColor": "#c2461b" }
+}

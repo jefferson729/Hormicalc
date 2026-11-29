@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HormiCalc</string>
+    <string name="title_activity_main">HormiCalc</string>
+    <string name="package_name">ec.capecons.hormicalc</string>
+    <string name="custom_url_scheme">ec.capecons.hormicalc</string>
+</resources>
