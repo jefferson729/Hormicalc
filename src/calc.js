@@ -19,6 +19,9 @@ export const TIPOS = {
     area: v => v.an * Math.hypot(v.ng * v.hu, v.ng * v.ch), vol: v => v.ng * v.hu * v.ch / 2 * v.an + v.an * Math.hypot(v.ng * v.hu, v.ng * v.ch) * v.e },
   pav: { n: 'Pavimento / vereda / patio', ic: 'pav', fc: 210, desp: 4, f: [['L', 'Largo', 20], ['A', 'Ancho', 3], ['e', 'Espesor', 0.15]], area: v => v.L * v.A, vol: v => v.L * v.A * v.e },
   rpl: { n: 'Replantillo', ic: 'rpl', fc: 140, desp: 8, f: [['L', 'Largo', 10], ['A', 'Ancho', 1], ['e', 'Espesor', 0.05]], area: v => v.L * v.A, vol: v => v.L * v.A * v.e },
+  duc: { n: 'Ducto cajón / embaulado', ic: 'duc', fc: 280, desp: 5, f: [['Lg', 'Longitud del ducto', 10], ['b', 'Ancho interior (luz) por celda', 1.50], ['h', 'Alto interior', 1.50], ['ns', 'Espesor losa superior', 0.20], ['ni', 'Espesor losa inferior', 0.20], ['ep', 'Espesor de paredes', 0.20], ['nc', 'Número de celdas', 1], ['ch', 'Chaflán interior (0 = sin chaflán)', 0.15]],
+    area: v => v.Lg * ((Math.max(1, Math.round(v.nc)) * v.b) + (Math.max(1, Math.round(v.nc)) + 1) * v.ep),
+    vol: v => { const n = Math.max(1, Math.round(v.nc)), B = n * v.b + (n + 1) * v.ep, H = v.h + v.ns + v.ni; return v.Lg * (B * H - n * v.b * v.h + n * 4 * v.ch * v.ch / 2); } },
   tan: { n: 'Cisterna / tanque', ic: 'tan', fc: 240, desp: 5, f: [['L', 'Largo interior', 3], ['A', 'Ancho interior', 2], ['H', 'Alto interior', 2], ['ep', 'Espesor de paredes', 0.20], ['ef', 'Espesor del fondo', 0.20], ['et', 'Espesor de tapa (0 = sin tapa)', 0.15]],
     vol: v => { const Le = v.L + 2 * v.ep, Ae = v.A + 2 * v.ep; return (Le * Ae - v.L * v.A) * v.H + Le * Ae * v.ef + Le * Ae * (v.et || 0); } },
   bor: { n: 'Bordillo', ic: 'bor', fc: 180, desp: 5, f: [['Lg', 'Longitud', 20], ['b', 'Ancho', 0.15], ['h', 'Alto', 0.40]], vol: v => v.Lg * v.b * v.h },
@@ -35,7 +38,7 @@ export const CFG0 = {
   res: [{ fc: 140, p: 95 }, { fc: 180, p: 105 }, { fc: 210, p: 115 }, { fc: 240, p: 125 }, { fc: 280, p: 140 }, { fc: 300, p: 150 }],
   mixer: 8, contr: 2, perdB: 0.3, redondeo: 0.5, bombaModo: 'm3', bombaP: 12, bombaMin: 0, transp: 0,
   mat: { cem: 10.30, are: 18, rip: 16, agu: 0.5, mo: 28, conc: 6, b10: 0.45, b12: 0.50, b15: 0.55, b20: 0.70, bal: 0.60, pie: 14 },
-  piedraF: 1.20, despB: 5, modoObra: 'conc', rMano: 0.6, rConc: 1.5, rPre: 12, rBomba: 25, moPre: 6, jornada: 8, pMano: 8, pConc: 6, pPre: 4, fLosa: 0.15, bxm2: 12.5, bLosa: { 10: 8, 15: 8, 20: 8 },
+  piedraF: 1.20, despB: 5, pGD: 'GD-', numGD: 1, densH: 2400, dosP: { 140: [250, 880, 1000, 190, 0], 180: [290, 860, 1000, 190, 1.5], 210: [320, 830, 1000, 190, 2.0], 240: [350, 800, 995, 190, 2.3], 280: [390, 770, 985, 190, 2.7], 300: [410, 750, 980, 188, 3.0], 350: [460, 720, 960, 185, 3.5] }, modoObra: 'conc', rMano: 0.6, rConc: 1.5, rPre: 12, rBomba: 25, moPre: 6, jornada: 8, pMano: 8, pConc: 6, pPre: 4, fLosa: 0.15, bxm2: 12.5, bLosa: { 10: 8, 15: 8, 20: 8 },
 };
 export const BLOQUE = { 10: { n: 'Bloque 10×20×40', mort: 0.008 }, 12: { n: 'Bloque 12×20×40', mort: 0.010 }, 15: { n: 'Bloque 15×20×40', mort: 0.012 }, 20: { n: 'Bloque 20×20×40', mort: 0.016 } };
 
@@ -47,7 +50,7 @@ export function calcEl(el, cfg) {
   const total = neto * (1 + desp / 100) * (1 + (T.sinContr || el.sinContr ? 0 : num(cfg.contr)) / 100);
   return { v, q, desp, neto, area, total, bloques: T.bloques ? T.bloques(v) * q : 0, piedra: T.piedra ? T.piedra(v) * q : 0 };
 }
-export const medidas = el => { const T = TIPOS[el.tipo], v = valores(el); if (el.tipo === 'otr') return `${fmtN(v.V, 3)} m³`; if (el.tipo === 'aliv' && v.A === 1) return `área ${fmtN(v.L)} m² · espesor ${fmtN(v.e)} m`; return T.f.filter(([k]) => !(k === 'ep' && !v.ep) && !(k === 'et' && !v.et)).map(([k, l]) => `${l.split(' (')[0].toLowerCase()} ${k === 'ng' ? v[k] : fmtN(v[k])}${k === 'ng' ? '' : ' m'}`).join(' · '); };
+export const medidas = el => { const T = TIPOS[el.tipo], v = valores(el); if (el.tipo === 'otr') return `${fmtN(v.V, 3)} m³`; if (el.tipo === 'aliv' && v.A === 1) return `área ${fmtN(v.L)} m² · espesor ${fmtN(v.e)} m`; return T.f.filter(([k]) => !(k === 'ep' && !v.ep) && !(k === 'et' && !v.et) && !(k === 'ch' && !v.ch)).map(([k, l]) => `${l.split(' (')[0].toLowerCase()} ${['ng', 'nc'].includes(k) ? v[k] : fmtN(v[k])}${['ng', 'nc'].includes(k) ? '' : ' m'}`).join(' · '); };
 export const fmtN = (n, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('es-EC', { maximumFractionDigits: d });
 
 export function resumen(P, cfg) {
@@ -128,4 +131,15 @@ export function comparativo(R, P, cfg) {
   const moO = R.ped * num(M.mo), eqO = man ? 0 : R.ped * num(M.conc), totO = matO + moO + eqO;
   const hO = R.ped / rO, hP = R.ped / rP + 0.5, moP = R.ped * num(cfg.moPre), totP = R.horm + R.bomba + R.transp + moP;
   return { man, ob, matO, moO, eqO, totO, hO, dO: Math.ceil(hO / j - 1e-6), pO: num(man ? cfg.pMano : cfg.pConc), moP, totP, hP, dP: Math.ceil(hP / j - 1e-6), pP: num(cfg.pPre), ahorro: totO - totP, volq: (ob.are + ob.rip) / 8 };
+}
+
+// Dosificación de planta por m³ (kg de cemento, arena, ripio; litros de agua y aditivo). Si la resistencia no está, toma la más cercana.
+export function dosPlanta(fc, cfg) {
+  const T = cfg.dosP || {}, ks = Object.keys(T).map(Number).sort((a, b) => a - b); if (!ks.length) return [0, 0, 0, 0, 0];
+  const k = ks.reduce((b, x) => Math.abs(x - fc) < Math.abs(b - fc) ? x : b, ks[0]); return (T[k] || []).map(num).concat([0, 0, 0, 0, 0]).slice(0, 5);
+}
+// Guía de un viaje: cantidades y pesos de materiales para el volumen cargado.
+export function guiaViaje(v, cfg) {
+  const d = dosPlanta(v.fc, cfg), m = v.m3, cem = d[0] * m, are = d[1] * m, rip = d[2] * m, agu = d[3] * m, adi = d[4] * m;
+  const pesoMat = cem + are + rip + agu + adi * 1.2; return { d, cem, sacos: cem / 50, are, rip, agu, adi, pesoMat, pesoH: pesoMat };
 }

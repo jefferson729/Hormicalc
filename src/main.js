@@ -4,7 +4,7 @@ import { Share } from '@capacitor/share';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { App } from '@capacitor/app';
 import { LOGO_CAPECONS, LOGO_BANDERA } from './logos.js';
-import { TIPOS, CFG0, BLOQUE, DOSIF, valores, calcEl, medidas, resumen, despacho, fmtN, losaRapida, FORMAS, parteArea, parteVol, losaReg, comparativo } from './calc.js';
+import { TIPOS, CFG0, BLOQUE, DOSIF, valores, calcEl, medidas, resumen, despacho, fmtN, losaRapida, FORMAS, parteArea, parteVol, losaReg, comparativo, dosPlanta, guiaViaje } from './calc.js';
 
 const NATIVE = Capacitor.isNativePlatform();
 const $ = s => document.querySelector(s);
@@ -26,12 +26,15 @@ let curId = LS('hc_cur') || Q[0].id; if (!Q.some(q => q.id === curId)) curId = Q
 const cur = () => Q.find(q => q.id === curId);
 const save = () => { LS('hc_q', Q); LS('hc_cur', curId); };
 let LOS = LS('hc_los') || [], losId = null, losQ = '';
+let REG = LS('hc_reg') || [], regF = hoy();
+const saveReg = () => LS('hc_reg', REG);
 const saveLos = () => LS('hc_los', LOS), curLos = () => LOS.find(x => x.id === losId);
 const upd = (fn, re = true) => { fn(cur()); save(); if (re) render(); };
 let view = 'els';
 
 /* ---------- Íconos de elementos ---------- */
 const IC = {
+  duc: '<rect x="2.5" y="6" width="19" height="12" rx="1"/><rect x="5.5" y="9" width="13" height="6"/><path d="M5.5 11l2-2M18.5 11l-2-2M5.5 13l2 2M18.5 13l-2 2"/>',
   losa: '<rect x="3" y="9" width="18" height="5" rx="1"/>', aliv: '<rect x="3" y="7" width="18" height="3"/><rect x="4" y="10" width="4" height="5"/><rect x="10" y="10" width="4" height="5"/><rect x="16" y="10" width="4" height="5"/>',
   cpi: '<path d="M3 13h18v3H3z"/><circle cx="6" cy="19" r="1.4"/><circle cx="11" cy="19" r="1.4"/><circle cx="16" cy="19" r="1.4"/>', zap: '<rect x="5" y="14" width="14" height="5"/><rect x="10" y="5" width="4" height="9"/>',
   zco: '<rect x="2" y="13" width="20" height="5"/><path d="M6 13V9h12v4"/>', col: '<rect x="9" y="3" width="6" height="18"/>', colc: '<ellipse cx="12" cy="5" rx="4" ry="1.6"/><path d="M8 5v14c0 1 8 1 8 0V5"/>',
@@ -93,6 +96,11 @@ function vRes(R) {
   <tfoot><tr><td>TOTAL</td><td>${fmtN(R.ped)} m³</td><td></td><td>${money(R.total + tb * (1 + num(CFG.iva) / 100))}</td></tr></tfoot></table></div>
   <p class="hint">A pedir = neto + desperdicio por elemento + ${CFG.contr}% de contracción${P.bomba ? ` + ${CFG.perdB} m³ por bomba` : ''}, redondeado a ${CFG.redondeo} m³.</p>
   <h2>Despacho <small>mixer de ${CFG.mixer} m³</small></h2><div>${V.map(v => `<span class="trip">${fmtN(v.m3)}<small>f'c ${v.fc}</small></span>`).join('')}</div>
+  <h2>Guías de despacho</h2><div class="card"><div class="g2"><label class="f">Fecha de despacho<input data-q="gFecha" type="date" value="${esc(P.gFecha || hoy())}"></label><label class="f">Hora de salida del primer mixer<input data-q="gHora" type="time" value="${esc(P.gHora || '08:00')}"></label><label class="f">Placa del mixer<input data-q="gPlaca" value="${esc(P.gPlaca || '')}" placeholder="GBA-1234"></label><label class="f">Chofer<input data-q="gChofer" value="${esc(P.gChofer || '')}"></label><label class="f">Asentamiento (cm)<input data-q="gSlump" inputmode="decimal" value="${esc(P.gSlump || '10 ± 2')}"></label><label class="f">Minutos entre viajes<input data-q="gInt" inputmode="numeric" value="${esc(P.gInt || '60')}"></label></div>
+  <div class="scroll"><table class="tb" style="margin-top:8px"><thead><tr><th>Viaje</th><th>m³</th><th>Cemento</th><th>Arena</th><th>Ripio</th><th>Agua</th><th>Peso</th></tr></thead><tbody>${V.map((v, i) => { const g = guiaViaje(v, CFG); return `<tr><td>${i + 1} · f'c ${v.fc}</td><td>${fmtN(v.m3)}</td><td>${fmtN(g.cem, 0)} kg<br><small style="color:var(--mut)">${fmtN(g.sacos, 1)} sacos</small></td><td>${fmtN(g.are, 0)} kg</td><td>${fmtN(g.rip, 0)} kg</td><td>${fmtN(g.agu, 0)} L</td><td>${fmtN(g.pesoH / 1000, 2)} t</td></tr>`; }).join('')}</tbody></table></div>
+  ${P.verif ? `<div class="card" style="margin:10px 0 0;border-color:var(--te)"><b style="color:var(--te)">✔ Venta verificada</b> el ${esc(P.verif.fecha)} · guías ${esc((P.guias || [])[0] || '')}${(P.guias || []).length > 1 ? ' a ' + esc(P.guias[P.guias.length - 1]) : ''}<br><small style="color:var(--mut)">Guardada en el registro diario del ${esc(P.verif.fecha)}.</small></div>
+  <button class="btn w" id="guias" style="margin-top:10px">Generar guías de despacho (PDF)</button><button class="btn alt w" id="anulaV" style="margin-top:6px;color:var(--bad)">Anular verificación</button>`
+  : `<button class="btn te w" id="verif" style="margin-top:10px">✔ Venta verificada: pago recibido</button><p class="hint" style="margin-bottom:0">Al verificar, la venta se guarda en el registro diario del ${esc(P.gFecha || hoy())}, se asignan los números de guía (desde ${esc(CFG.pGD || 'GD-')}${String(CFG.numGD).padStart(5, '0')}) y se habilitan las guías de despacho.</p>`}</div>
   ${vComp(R, P)}
   <div class="row" style="margin:14px 0"><button class="btn" id="pdf" style="flex:1 1 100%">Proforma en PDF</button><button class="btn te" id="wa" style="flex:1">WhatsApp</button><button class="btn alt" id="csv" style="flex:1">Excel</button></div>` : '<p class="hint">Agrega elementos para calcular el presupuesto.</p>'}`;
 }
@@ -138,6 +146,9 @@ function vAj() {
   <label class="f">IVA %<input data-c="iva" inputmode="decimal" value="${CFG.iva}"></label>
   <label class="f">Validez de la proforma (días)<input data-c="validez" inputmode="numeric" value="${CFG.validez}"></label></div>
   <p class="hint">El desperdicio de cada elemento se cambia al editarlo (vienen sugeridos: 3% columnas y vigas, 5% losas, 8% zapatas y replantillo contra el terreno).</p>
+  <h2>Dosificación de planta por m³ (para guías)</h2><div class="scroll"><table class="tb"><thead><tr><th>f'c</th><th>Cemento kg</th><th>Arena kg</th><th>Ripio kg</th><th>Agua L</th><th>Aditivo L</th></tr></thead><tbody>${Object.entries(CFG.dosP || {}).map(([fc, d]) => `<tr><td>${fc}</td>${[0, 1, 2, 3, 4].map(k => `<td><input data-dp="${fc}:${k}" inputmode="decimal" value="${d[k] ?? ''}" style="width:64px"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <p class="hint">Valores de referencia con agregados saturados superficialmente secos. Reemplácelos por el diseño de mezcla de su planta y corrija por la humedad de la arena y el ripio.</p>
+  <div class="g2"><label class="f">Prefijo de guía<input data-c="pGD" value="${esc(CFG.pGD || 'GD-')}"></label><label class="f">Siguiente N° de guía<input data-c="numGD" inputmode="numeric" value="${CFG.numGD}"></label></div>
   <h2>Materiales (bloques y hecho en obra)</h2>
   ${fm('cem', 'Cemento (saco 50 kg)')}${fm('are', 'Arena (m³)')}${fm('rip', 'Ripio (m³)')}${fm('agu', 'Agua (m³)')}${fm('mo', 'Mano de obra hecho en obra (por m³)')}${fm('conc', 'Concretera (por m³)')}${fm('bal', 'Bloque de alivianamiento (u)')}${fm('b10', 'Bloque 10 cm (u)')}${fm('b12', 'Bloque 12 cm (u)')}${fm('b15', 'Bloque 15 cm (u)')}${fm('b20', 'Bloque 20 cm (u)')}${fm('pie', 'Piedra bola (m³)')}
   <h2>Rendimientos para el comparativo</h2><div class="g2"><label class="f">A mano (m³ por hora)<input data-c="rMano" inputmode="decimal" value="${CFG.rMano}"></label><label class="f">Con concretera (m³ por hora)<input data-c="rConc" inputmode="decimal" value="${CFG.rConc}"></label><label class="f">Premezclado sin bomba (m³/h)<input data-c="rPre" inputmode="decimal" value="${CFG.rPre}"></label><label class="f">Premezclado con bomba (m³/h)<input data-c="rBomba" inputmode="decimal" value="${CFG.rBomba}"></label><label class="f">Vaciado y vibrado premezclado ($/m³)<input data-c="moPre" inputmode="decimal" value="${CFG.moPre}"></label><label class="f">Horas por jornada<input data-c="jornada" inputmode="decimal" value="${CFG.jornada}"></label><label class="f">Personas a mano<input data-c="pMano" inputmode="numeric" value="${CFG.pMano}"></label><label class="f">Personas con concretera<input data-c="pConc" inputmode="numeric" value="${CFG.pConc}"></label><label class="f">Personas con premezclado<input data-c="pPre" inputmode="numeric" value="${CFG.pPre}"></label></div>
@@ -153,7 +164,7 @@ function render() {
   const R = resumen(cur(), CFG), a = $('#app'), f = document.activeElement, key = f && f.dataset ? Object.entries(f.dataset).map(x => x.join('=')).join('&') : '', val = f && f.value, sel = f && f.selectionStart;
   totales(R);
   { const lg = LS('hc_logo') || LOGO_CAPECONS, h = document.querySelector('header .t > svg, header .t > img'); if (h && lg && h.tagName !== 'IMG') { const i = document.createElement('img'); i.src = lg; i.alt = ''; i.style.cssText = 'width:38px;height:38px;object-fit:contain;background:#fff;border-radius:8px;padding:2px'; h.dataset.svg = h.outerHTML; h.replaceWith(i); } else if (h && h.tagName === 'IMG' && lg) h.src = lg; }
-  a.innerHTML = view === 'los' ? vLos() : view === 'els' ? vEls(R) : view === 'blq' ? vBlq(R) : view === 'res' ? vRes(R) : vAj();
+  a.innerHTML = view === 'reg' ? vReg() : view === 'los' ? vLos() : view === 'els' ? vEls(R) : view === 'blq' ? vBlq(R) : view === 'res' ? vRes(R) : vAj();
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   const P = cur(); $('#pjn').textContent = (P.cliente || 'Cotización nueva') + (P.obra ? ' · ' + P.obra : '');
   if (key && f.tagName === 'INPUT' && f.type !== 'checkbox') { const n = [...a.querySelectorAll('input')].find(x => Object.entries(x.dataset).map(y => y.join('=')).join('&') === key); if (n) { n.value = val; n.focus(); try { n.setSelectionRange(sel, sel); } catch (e) {} } }
@@ -283,6 +294,78 @@ async function pdf() {
   if (NATIVE) await shareFile(name, doc.output('datauristring').split(',')[1], true); else doc.save(name);
   render();
 }
+
+
+function verificar() {
+  const P = cur(), R = resumen(P, CFG), V = despacho(R, CFG); if (!V.length) { toast('No hay hormigón para despachar'); return; }
+  if (!confirmDel) { confirmDel = true; const b = $('#verif'); if (b) b.textContent = '¿Confirma que el pago está recibido? Toque otra vez'; setTimeout(() => { confirmDel = false; }, 4000); return; } confirmDel = false;
+  if (!P.num) { P.num = CFG.num; CFG.num = +CFG.num + 1; }
+  const fecha = P.gFecha || hoy(), [hh, mm] = String(P.gHora || '08:00').split(':').map(Number), intv = num(P.gInt) || 60, pro = (CFG.pref ?? 'HB-') + String(P.num).padStart(5, '0');
+  const factor = R.ped ? (R.total + (P.incB ? 0 : 0)) / R.ped : 0;
+  P.guias = V.map((v, i) => (CFG.pGD ?? 'GD-') + String(+CFG.numGD + i).padStart(5, '0')); CFG.numGD = +CFG.numGD + V.length;
+  V.forEach((v, i) => { const g = guiaViaje(v, CFG), tm = hh * 60 + mm + i * intv; REG.push({ id: 'r' + nid(), q: P.id, fecha, hora: String(Math.floor(tm / 60) % 24).padStart(2, '0') + ':' + String(tm % 60).padStart(2, '0'), guia: P.guias[i], pro, cliente: P.cliente || '', ci: P.ci || '', obra: P.obra || '', ubic: P.ubic || '', fc: v.fc, m3: v.m3, cem: g.cem, are: g.are, rip: g.rip, agu: g.agu, adi: g.adi, peso: g.pesoH, valor: Math.round(v.m3 * factor * 100) / 100, placa: P.gPlaca || '', chofer: P.gChofer || '' }); });
+  P.verif = { fecha, ts: Date.now() }; saveReg(); saveCfg(); save(); render(); toast('Venta verificada y guardada en el registro');
+}
+function anularV() {
+  const P = cur(); if (!confirmDel) { confirmDel = true; const b = $('#anulaV'); if (b) b.textContent = 'Toque otra vez para anular (se quita del registro)'; setTimeout(() => { confirmDel = false; }, 4000); return; } confirmDel = false;
+  REG = REG.filter(r => r.q !== P.id); delete P.verif; saveReg(); save(); render(); toast('Verificación anulada');
+}
+function vReg() {
+  const dia = REG.filter(r => r.fecha === regF).sort((a, b) => (a.hora + a.guia).localeCompare(b.hora + b.guia)), mes = regF.slice(0, 7), M = REG.filter(r => r.fecha.slice(0, 7) === mes);
+  const sum = (L, k) => L.reduce((s, r) => s + num(r[k]), 0), porFc = L => { const o = {}; L.forEach(r => { o[r.fc] = (o[r.fc] || 0) + num(r.m3); }); return Object.entries(o).map(([k, v]) => `f'c ${k}: ${fmtN(v)} m³`).join(' · ') || '—'; };
+  const dias = {}; M.forEach(r => { const d = dias[r.fecha] = dias[r.fecha] || { m3: 0, val: 0, v: 0, cem: 0 }; d.m3 += num(r.m3); d.val += num(r.valor); d.v++; d.cem += num(r.cem); });
+  return `<h2>Registro diario de despachos</h2><div class="row" style="align-items:end;gap:8px"><label class="f" style="flex:1">Fecha<input type="date" id="regF" value="${regF}"></label><button class="btn sm alt" data-regd="-1">◀</button><button class="btn sm alt" data-regd="1">▶</button><button class="btn sm alt" data-regd="0">Hoy</button></div>
+  <div class="card"><div class="g2"><div><div class="hint" style="margin:0">Hormigón despachado</div><div class="res">${m3(sum(dia, 'm3'))}</div><div class="hint">${dia.length} viaje${dia.length === 1 ? '' : 's'} · ${porFc(dia)}</div></div><div><div class="hint" style="margin:0">Ventas del día</div><div class="res">${money(sum(dia, 'valor'))}</div></div>
+  <div><div class="hint" style="margin:0">Cemento</div><div class="res">${fmtN(sum(dia, 'cem') / 50, 1)} sacos</div><div class="hint">${fmtN(sum(dia, 'cem') / 1000, 2)} t</div></div><div><div class="hint" style="margin:0">Arena · Ripio · Agua</div><div class="res" style="font-size:16px">${fmtN(sum(dia, 'are') / 1000, 2)} t · ${fmtN(sum(dia, 'rip') / 1000, 2)} t · ${fmtN(sum(dia, 'agu') / 1000, 2)} m³</div><div class="hint">aditivo ${fmtN(sum(dia, 'adi'), 1)} L</div></div></div></div>
+  ${dia.length ? `<div class="scroll"><table class="tb"><thead><tr><th>Hora · Guía</th><th>Cliente / obra</th><th>Hormigón</th><th>Valor</th></tr></thead><tbody>${dia.map(r => `<tr><td>${esc(r.hora)}<br><small style="color:var(--mut)">${esc(r.guia)}</small></td><td>${esc(r.cliente || '-')}<br><small style="color:var(--mut)">${esc([r.obra, r.placa].filter(Boolean).join(' · '))}</small></td><td>${fmtN(r.m3)} m³<br><small style="color:var(--mut)">f'c ${r.fc} · ${fmtN(r.cem / 50, 1)} sacos</small></td><td>${money(r.valor)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">No hay ventas verificadas en esta fecha.</p>'}
+  <h2>Resumen de ${new Date(mes + '-15').toLocaleDateString('es-EC', { month: 'long', year: 'numeric' })}</h2>
+  <div class="card"><div class="g2"><div><div class="hint" style="margin:0">Hormigón del mes</div><div class="res">${m3(sum(M, 'm3'))}</div><div class="hint">${porFc(M)}</div></div><div><div class="hint" style="margin:0">Ventas del mes</div><div class="res">${money(sum(M, 'valor'))}</div><div class="hint">${M.length} viajes · ${fmtN(sum(M, 'cem') / 50, 0)} sacos de cemento</div></div></div>
+  ${Object.keys(dias).length ? `<table class="tb" style="margin-top:8px"><thead><tr><th>Día</th><th>Viajes</th><th>m³</th><th>Valor</th></tr></thead><tbody>${Object.entries(dias).sort().map(([d, x]) => `<tr data-regday="${d}" style="cursor:pointer"><td>${d.slice(8)}</td><td>${x.v}</td><td>${fmtN(x.m3)}</td><td>${money(x.val)}</td></tr>`).join('')}</tbody></table>` : ''}</div>
+  <button class="btn alt w" id="regCsv">Exportar el mes a Excel</button><p class="hint">Solo entran las ventas marcadas como verificadas (pago recibido), en la fecha de despacho.</p>`;
+}
+function regCsv() {
+  const mes = regF.slice(0, 7), L = REG.filter(r => r.fecha.slice(0, 7) === mes).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+  const rows = [['Fecha', 'Hora', 'Guía', 'Proforma', 'Cliente', 'RUC/CI', 'Obra', 'Ubicación', "f'c", 'm3', 'Cemento kg', 'Sacos', 'Arena kg', 'Ripio kg', 'Agua L', 'Aditivo L', 'Peso kg', 'Valor USD', 'Placa', 'Chofer']];
+  L.forEach(r => rows.push([r.fecha, r.hora, r.guia, r.pro, r.cliente, r.ci, r.obra, r.ubic, r.fc, r.m3, r.cem, r.cem / 50, r.are, r.rip, r.agu, r.adi, r.peso, r.valor, r.placa, r.chofer]));
+  shareFile('Registro_despachos_' + mes + '.csv', '﻿' + rows.map(r => r.map(v => typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n'));
+}
+async function guiasPdf() {
+  toast('Generando guías…');
+  const { jsPDF } = await import('jspdf'); const autoTable = (await import('jspdf-autotable')).default;
+  const P = cur(), R = resumen(P, CFG), V = despacho(R, CFG); if (!V.length) { toast('No hay viajes'); return; } if (!P.verif) { toast('Primero marque la venta como verificada'); return; }
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' }), W = 210, logo = LS('hc_logo') || LOGO_CAPECONS, logo2 = LS('hc_logo2') || LOGO_BANDERA, sello = LS('hc_sello');
+  const dim = (u, mw, mh) => { const p = doc.getImageProperties(u), s = Math.min(mw / p.width, mh / p.height); return [p.width * s, p.height * s]; };
+  const [hh, mm] = String(P.gHora || '08:00').split(':').map(Number), intv = num(P.gInt) || 60, fecha = (P.verif && P.verif.fecha) || P.gFecha || hoy();
+  const nums = [];
+  V.forEach((v, i) => {
+    if (i) doc.addPage();
+    const g = guiaViaje(v, CFG), nro = (P.guias || [])[i] || ((CFG.pGD ?? 'GD-') + '?'); nums.push(nro);
+    const tm = hh * 60 + mm + i * intv, hs = String(Math.floor(tm / 60) % 24).padStart(2, '0') + ':' + String(tm % 60).padStart(2, '0');
+    doc.setFillColor(194, 70, 27); doc.rect(0, 0, W, 26, 'F'); let tx = 14;
+    if (logo) { const [w, h] = dim(logo, 28, 18); doc.setFillColor(255, 255, 255); doc.roundedRect(12, 4, w + 4, 18, 2, 2, 'F'); doc.addImage(logo, 'PNG', 14, 4 + (18 - h) / 2, w, h); tx = 20 + w; }
+    if (logo2) { const [w, h] = dim(logo2, 30, 18); doc.setFillColor(255, 255, 255); doc.roundedRect(W - 16 - w, 4, w + 4, 18, 2, 2, 'F'); doc.addImage(logo2, 'PNG', W - 14 - w, 4 + (18 - h) / 2, w, h); }
+    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(safe(CFG.empresa || ''), tx, 11); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.text(safe([CFG.ruc && 'RUC ' + CFG.ruc, CFG.dir].filter(Boolean).join('  ·  ')), tx, 16); doc.text(safe([CFG.tel && 'Tel. ' + CFG.tel, CFG.mail].filter(Boolean).join('  ·  ')), tx, 20);
+    doc.setTextColor(25); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text('GUÍA DE DESPACHO ' + safe(nro), 14, 35); doc.setFontSize(10); doc.text(`Viaje ${i + 1} de ${V.length}`, W - 14, 35, { align: 'right' });
+    autoTable(doc, { startY: 40, theme: 'grid', styles: { fontSize: 9, cellPadding: 1.8 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 38, fillColor: [248, 245, 241] }, 2: { fontStyle: 'bold', cellWidth: 34, fillColor: [248, 245, 241] } },
+      body: [['Cliente', safe(P.cliente || '-'), 'RUC / CI', safe(P.ci || '-')], ['Obra', safe(P.obra || '-'), 'Teléfono', safe(P.tel || '-')], ['Ubicación', safe(P.ubic || '-'), 'Fecha', safe(fecha)], ['Placa mixer', safe(P.gPlaca || '____________'), 'Chofer', safe(P.gChofer || '____________')], ['Proforma', P.num ? safe((CFG.pref ?? 'HB-') + String(P.num).padStart(5, '0')) : '-', 'Hora de salida', hs]] });
+    autoTable(doc, { startY: doc.lastAutoTable.finalY + 4, theme: 'grid', head: [['Producto', 'Resistencia', 'Volumen', 'Asentamiento', 'Peso aprox. del hormigón']], body: [['Hormigón premezclado', `f'c ${v.fc} kg/cm2`, fmtN(v.m3) + ' m3', safe((P.gSlump || '10 ± 2') + ' cm'), fmtN(g.pesoH, 0) + ' kg (' + fmtN(g.pesoH / 1000, 2) + ' t)']], styles: { fontSize: 9.5, halign: 'center' }, headStyles: { fillColor: [15, 94, 99] } });
+    autoTable(doc, { startY: doc.lastAutoTable.finalY + 4, theme: 'grid', head: [['Dosificación de la carga', 'Por m3', 'En este viaje (' + fmtN(v.m3) + ' m3)', 'Peso']],
+      body: [['Cemento', fmtN(g.d[0], 0) + ' kg', fmtN(g.cem, 0) + ' kg = ' + fmtN(g.sacos, 1) + ' sacos de 50 kg', fmtN(g.cem, 0) + ' kg'], ['Arena', fmtN(g.d[1], 0) + ' kg', fmtN(g.are, 0) + ' kg', fmtN(g.are, 0) + ' kg'], ['Ripio / piedra triturada', fmtN(g.d[2], 0) + ' kg', fmtN(g.rip, 0) + ' kg', fmtN(g.rip, 0) + ' kg'], ['Agua', fmtN(g.d[3], 0) + ' L', fmtN(g.agu, 0) + ' L', fmtN(g.agu, 0) + ' kg'], ...(g.d[4] ? [['Aditivo plastificante', fmtN(g.d[4], 1) + ' L', fmtN(g.adi, 1) + ' L', fmtN(g.adi * 1.2, 0) + ' kg']] : [])],
+      foot: [['Peso total de materiales cargados', '', '', fmtN(g.pesoMat, 0) + ' kg']], styles: { fontSize: 9.5 }, headStyles: { fillColor: [107, 98, 90] }, footStyles: { fillColor: [255, 226, 212], textColor: 20 }, columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } } });
+    let y = doc.lastAutoTable.finalY + 6;
+    autoTable(doc, { startY: y, theme: 'grid', body: [['Hora de llegada a obra', '', 'Inicio de descarga', ''], ['Fin de descarga', '', 'Agua añadida en obra (L)', ''], ['Observaciones', { content: '', colSpan: 3, styles: { minCellHeight: 14 } }]], styles: { fontSize: 9, cellPadding: 2.2 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 44, fillColor: [248, 245, 241] }, 2: { fontStyle: 'bold', cellWidth: 44, fillColor: [248, 245, 241] } } });
+    y = doc.lastAutoTable.finalY + 4; doc.setFontSize(7.5); doc.setTextColor(90);
+    doc.text(doc.splitTextToSize(safe('El agua añadida en obra a pedido del cliente reduce la resistencia del hormigón y es responsabilidad de quien la solicita. Descargar dentro de 90 minutos desde la salida de planta. El cliente recibe conforme el volumen y la resistencia indicados.'), W - 28), 14, y);
+    const fy = Math.max(y + 34, 240); doc.setTextColor(25); doc.setFontSize(8.5); doc.setDrawColor(120);
+    if (sello) { const [w, h] = dim(sello, 28, 28); doc.addImage(sello, 'PNG', 30, fy - h - 2, w, h); }
+    [['Despachado por (planta)', 22], ['Chofer del mixer', 84], ['Recibí conforme (cliente)', 146]].forEach(([t, x]) => { doc.line(x, fy, x + 46, fy); doc.text(safe(t), x + 23, fy + 4.5, { align: 'center' }); });
+    doc.text(safe('Nombre y C.I.: ____________'), 169, fy + 9, { align: 'center' });
+    doc.setFontSize(7); doc.setTextColor(140); doc.text(safe('Generado con HormiCalc, app del Ing. Jefferson Aldair Carvajal Pérez. Todos los derechos reservados.'), 14, 290); doc.text(safe('Original: cliente · Copia: planta'), W - 14, 290, { align: 'right' });
+  });
+  const name = ('Guias_' + nums[0] + (nums.length > 1 ? '_a_' + nums[nums.length - 1] : '') + '_' + (P.cliente || 'cliente')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_') + '.pdf';
+  if (NATIVE) await shareFile(name, doc.output('datauristring').split(',')[1], true); else doc.save(name);
+  render();
+}
 function waText() {
   const P = cur(), R = resumen(P, CFG), B = P.incB ? costoB(R) : [], tb = B.reduce((s, x) => s + x[1] * x[3], 0);
   return [`*${CFG.empresa || 'Cotización de hormigón'}*`, P.cliente ? 'Cliente: ' + P.cliente : '', P.obra ? 'Obra: ' + P.obra + (P.ubic ? ' — ' + P.ubic : '') : '', '',
@@ -301,6 +384,7 @@ function csv() {
 
 /* ---------- Eventos ---------- */
 document.addEventListener('click', e => {
+  const rd = e.target.closest('[data-regday]'); if (rd) { regF = rd.dataset.regday; render(); scrollTo(0, 0); return; }
   const b = e.target.closest('button,[data-ed],[data-mur],[data-los]'); if (!b) return;
   if (b.dataset.v) { view = b.dataset.v; render(); scrollTo(0, 0); }
   else if (b.dataset.add) openEl(null, b.dataset.add);
@@ -327,6 +411,11 @@ document.addEventListener('click', e => {
   else if (b.id === 'rstP') { const keep = { empresa: CFG.empresa, ruc: CFG.ruc, dir: CFG.dir, tel: CFG.tel, mail: CFG.mail, num: CFG.num }; CFG = { ...JSON.parse(JSON.stringify(CFG0)), ...keep }; saveCfg(); render(); toast('Valores de referencia restaurados'); }
   else if (b.dataset.modo) { CFG.modoObra = b.dataset.modo; saveCfg(); render(); }
   else if (b.dataset.imgx) { localStorage.removeItem('hc_' + b.dataset.imgx); render(); }
+  else if (b.id === 'verif') verificar();
+  else if (b.id === 'anulaV') anularV();
+  else if (b.dataset.regd !== undefined) { const k = +b.dataset.regd; if (!k) regF = hoy(); else { const d = new Date(regF + 'T12:00'); d.setDate(d.getDate() + k); regF = d.toISOString().slice(0, 10); } render(); }
+  else if (b.id === 'regCsv') regCsv();
+  else if (b.id === 'guias') guiasPdf().catch(x => { console.error(x); toast('No se pudo crear las guías'); });
   else if (b.id === 'pdf') pdf().catch(x => { console.error(x); toast('No se pudo crear la proforma'); });
   else if (b.id === 'wa') wa();
   else if (b.id === 'csv') csv();
@@ -337,12 +426,13 @@ let tmr = null; const later = (fn, ms = 450) => { clearTimeout(tmr); tmr = setTi
 document.addEventListener('input', e => {
   const t = e.target, d = t.dataset; if (t.closest('#sh')) return;
   if (d.q) { cur()[d.q] = d.q === 'desc' ? num(t.value) : t.value; save(); if (d.q === 'desc') later(render); else $('#pjn').textContent = (cur().cliente || 'Cotización nueva') + (cur().obra ? ' · ' + cur().obra : ''); }
-  else if (d.c) { const TX = ['empresa', 'ruc', 'dir', 'tel', 'mail', 'bombaModo', 'firma', 'cargo', 'pref', 'cond', 'pago', 'incluye', 'ciudad']; CFG[d.c] = TX.includes(d.c) ? t.value : num(t.value); saveCfg(); if (t.tagName === 'SELECT') render(); else if (!TX.includes(d.c)) later(render); }
+  else if (d.c) { const TX = ['pGD', 'empresa', 'ruc', 'dir', 'tel', 'mail', 'bombaModo', 'firma', 'cargo', 'pref', 'cond', 'pago', 'incluye', 'ciudad']; CFG[d.c] = TX.includes(d.c) ? t.value : num(t.value); saveCfg(); if (t.tagName === 'SELECT') render(); else if (!TX.includes(d.c)) later(render); }
   else if (d.m) { CFG.mat[d.m] = num(t.value); saveCfg(); }
   else if (t.id === 'losQ') { losQ = t.value; later(render, 250); }
   else if (d.lo) { curLos()[d.lo] = t.value; saveLos(); }
   else if (d.pa) { const [id, k] = d.pa.split(':'), x = curLos().partes.find(p => p.id === id); if (x) { x[k] = t.value; saveLos(); if (k !== 'nom') later(render, 350); } }
   else if (t.id === 'lrA') { window.__lr.a = t.value; $('#lrR').innerHTML = lrHtml(losaRapida(num(t.value), window.__lr.t, CFG)); }
+  else if (d.dp) { const [fc, k] = d.dp.split(':'); CFG.dosP = { ...(CFG.dosP || {}) }; CFG.dosP[fc] = [...(CFG.dosP[fc] || [0, 0, 0, 0, 0])]; CFG.dosP[fc][+k] = num(t.value); saveCfg(); }
   else if (d.bl) { CFG.bLosa = { ...(CFG.bLosa || {}), [d.bl]: num(t.value) }; saveCfg(); }
   else if (d.rf !== undefined) { CFG.res[+d.rf].fc = num(t.value); saveCfg(); }
   else if (d.rp !== undefined) { CFG.res[+d.rp].p = num(t.value); saveCfg(); later(() => totales(resumen(cur(), CFG)), 300); }
@@ -362,6 +452,7 @@ document.addEventListener('change', e => {
   if ('bomba' in t.dataset) upd(p => { p.bomba = t.checked; });
   else if ('incb' in t.dataset) upd(p => { p.incB = t.checked; });
   else if ('comp' in t.dataset) upd(p => { p.comp = t.checked; });
+  else if (t.id === 'regF' && t.value) { regF = t.value; render(); }
   else if ('losT' in t.dataset) { curLos().t = t.value; saveLos(); render(); }
   else if ('losFc' in t.dataset) { curLos().fc = +t.value; saveLos(); render(); }
   else if ('losB' in t.dataset) { curLos().bomba = t.checked; saveLos(); render(); }
